@@ -1035,26 +1035,25 @@ async function flush(){
   if(pendingWrite){pendingWrite=false;flush()}
 }
 function connectDb(){
-  if(!window.claude||!window.claude.use){dbState='off';return}
-  window.claude.use('tts').then(t=>{tts=t}).catch(()=>{});
-  window.claude.use('dictation').then(d=>{dict=d;if(d)setupDict()}).catch(()=>{});
-  window.claude.use('db').then(db=>{
-    if(!db){dbState='off';renderBanner();return}
-    dbRef=db;let first=true;
-    const timer=setTimeout(()=>{if(first){dbState='slow';renderBanner()}},10000);
-    db.collection('players').onSnapshot(snap=>{
-      clearTimeout(timer);dbState='on';
-      const remote={};snap.forEach(d=>{const v=d.data();if(v&&typeof v.name==='string')remote[d.id]=v});
-      for(const k in remote){
-        if(k===meKey&&me){ if(first&&(remote[k].upd||0)>(me.upd||0)){me=remote[k];players[k]=me} }
-        else players[k]=remote[k];
-      }
-      if(first&&me&&!remote[meKey])flush();
-      if(first&&!me&&meKey&&remote[meKey]){me=remote[meKey]}
-      first=false;lsSet('pa.players',players);
-      refreshLive();
-    },err=>{clearTimeout(timer);dbState='off';renderBanner()});
-  }).catch(()=>{dbState='off';renderBanner()});
+  dbState='off';
+  if(window.AndroidMic&&!dict){dict=androidDict();setupDict()}
+}
+function androidDict(){
+  let act=false;const fin=[],st=[];
+  const emit=(l,v)=>l.forEach(f=>{try{f(v)}catch(e){}});
+  return {
+    active:()=>act,
+    stop(){},
+    onFinal(f){fin.push(f)},
+    onState(f){st.push(f)},
+    start(o){return new Promise((res,rej)=>{
+      window.__micResult=(text,err)=>{act=false;
+        if(err){rej({code:err});emit(st,{state:'idle'});return}
+        res();if(text)emit(fin,{text});emit(st,{state:'idle'})};
+      act=true;emit(st,{state:'listening'});
+      try{AndroidMic.listen((o&&o.language)||'pt-BR')}catch(e){act=false;rej({code:'unavailable'})}
+    })}
+  };
 }
 
 /* ================= PROGRESS ================= */
@@ -1426,7 +1425,7 @@ function bindPernambuco(){
     const i=+b.dataset.mic;
     if(dict.active()&&micTarget){dict.stop();return}
     micTarget={i,text:PHRASES[ui.phraseCat][i][0]};micText='';
-    const r=$('#res'+i);if(r)r.innerHTML='<span class="muted">Говорите… нажмите микрофон ещё раз, когда закончите.</span>';
+    const r=$('#res'+i);if(r)r.innerHTML='<span class="muted">Говорите фразу вслух…</span>';
     dict.start({language:'pt-BR'}).catch(e=>{micTarget=null;const r2=$('#res'+i);if(r2)r2.innerHTML=`<span class="muted">${e&&e.code==='not_granted'?'Микрофон не разрешён.':'Микрофон сейчас недоступен.'}</span>`});
   });
 }
@@ -1457,7 +1456,7 @@ function playerPicker(createOnly){
   if($('#pmX'))$('#pmX').onclick=()=>root.innerHTML='';
   const go=()=>{const n=$('#pmName').value.trim();if(!n){$('#pmName').focus();return}
     const k=('p-'+loose(n).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,16)+'-'+Math.random().toString(36).slice(2,7)).replace(/--+/g,'-');
-    meKey=k;me=blankPlayer(n,color);players[k]=me;lsSet('pa.me',k);save();if(dbRef)flush();root.innerHTML='';route();toast('Bem-vindo, '+n+'!')};
+    meKey=k;me=blankPlayer(n,color);players[k]=me;lsSet('pa.me',k);save();root.innerHTML='';route();toast('Bem-vindo, '+n+'!')};
   $('#pmGo').onclick=go;$('#pmName').onkeydown=e=>{if(e.key==='Enter')go()};
 }
 

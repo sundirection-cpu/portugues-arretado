@@ -4,7 +4,10 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
+import java.util.ArrayList;
+import org.json.JSONObject;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -24,6 +27,39 @@ public class MainActivity extends Activity {
                 if (tts != null && ttsReady) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pa");
             }});
         }
+    }
+
+    private static final int MIC = 42;
+
+    public class Mic {
+        @JavascriptInterface
+        public void listen(final String lang) {
+            runOnUiThread(new Runnable() { public void run() {
+                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+                i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale a frase");
+                try { startActivityForResult(i, MIC); }
+                catch (Exception e) { micDone(null, "unavailable"); }
+            }});
+        }
+    }
+
+    private void micDone(String text, String err) {
+        String js = "window.__micResult&&__micResult(" + (text == null ? "null" : JSONObject.quote(text)) + "," + (err == null ? "null" : JSONObject.quote(err)) + ")";
+        web.evaluateJavascript(js, null);
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != MIC) return;
+        String text = "";
+        if (res == RESULT_OK && data != null) {
+            ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (r != null && !r.isEmpty()) text = r.get(0);
+        }
+        micDone(text, null);
     }
 
     @Override
@@ -46,6 +82,7 @@ public class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         web.addJavascriptInterface(new Speech(), "AndroidTTS");
+        web.addJavascriptInterface(new Mic(), "AndroidMic");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
