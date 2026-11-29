@@ -1037,6 +1037,24 @@ async function flush(){
 function connectDb(){
   dbState='off';
   if(window.AndroidMic&&!dict){dict=androidDict();setupDict()}
+  else if((window.SpeechRecognition||window.webkitSpeechRecognition)&&!dict){dict=webDict();setupDict()}
+}
+function webDict(){
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;let r=null,act=false;const fin=[],st=[];
+  const emit=(l,v)=>l.forEach(f=>{try{f(v)}catch(e){}});
+  return {
+    active:()=>act,
+    stop(){try{r&&r.stop()}catch(e){}},
+    onFinal(f){fin.push(f)},
+    onState(f){st.push(f)},
+    start(o){return new Promise((res,rej)=>{
+      try{r=new R();r.lang=(o&&o.language)||'pt-BR';r.interimResults=false;r.continuous=false;r.maxAlternatives=1;
+        r.onresult=e=>{const t=e.results&&e.results[0]&&e.results[0][0]?e.results[0][0].transcript:'';if(t)emit(fin,{text:t})};
+        r.onend=()=>{act=false;emit(st,{state:'idle'})};
+        r.start();act=true;emit(st,{state:'listening'});res();
+      }catch(e){act=false;rej({code:'unavailable'})}
+    })}
+  };
 }
 function androidDict(){
   let act=false;const fin=[],st=[];
@@ -1251,7 +1269,7 @@ function renderTop(){
 }
 $('#hAvatar').onclick=()=>playerPicker();
 function renderBanner(){const b=$('#dbBanner');if(b)b.innerHTML=bannerHTML()}
-function bannerHTML(){if(window.AndroidTTS)return '';
+function bannerHTML(){return '';
   if(dbState==='on')return '';
   if(dbState==='waiting')return '<div class="banner">Подключаю общий прогресс семьи…</div>';
   if(dbState==='readonly')return '<div class="banner">Не получилось сохранить в общий прогресс: у этого аккаунта нет прав на запись. Владелец страницы может пригласить вас как редактора. Пока прогресс сохраняется на этом устройстве.</div>';
