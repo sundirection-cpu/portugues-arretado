@@ -1110,7 +1110,7 @@ function sessHead(){
   return `<div class="wrap" style="width:100%"><div class="sess-head"><button class="icon-btn" id="sClose" aria-label="Закрыть">${ICON.x}</button><div class="prog"><i style="width:${pct}%;background:${S.color||'var(--green)'}"></i></div>${S.timer?`<span class="timer" id="sTimer">${S.left}с</span>`:''}<span class="xpfloat">+${S.xp} XP</span></div></div>`;
 }
 function nextTask(){
-  if(!S)return;
+  if(!S||S.ended)return;
   if(S.timer&&S.queue.length<3&&S.more)S.queue.push(...S.more());
   if(!S.queue.length){finishSession();return}
   const t=S.queue[0];S.cur=t;S.answered=false;
@@ -1143,7 +1143,7 @@ function nextTask(){
   }
 }
 function answer(ok,extra){
-  if(!S||S.answered)return;S.answered=true;const t=S.cur;
+  if(!S||S.answered||S.ended)return;S.answered=true;const t=S.cur;
   const gain=t.type==='card'?(ok?5:2):(ok?10:0);
   S.xp+=gain;if(ok)S.ok++;else S.bad++;
   if(t.onResult)t.onResult(ok);
